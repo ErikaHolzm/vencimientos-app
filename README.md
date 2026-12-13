@@ -204,7 +204,13 @@ Los errores tienen siempre la forma `{ "error": { "message": "...", "details": [
 
 ## Pruebas de calidad
 
-Además de los tests automáticos, se probaron a mano casos límite desde la app y la API. Algunos hallazgos:
+- **178 tests automáticos** que corren en cada push con GitHub Actions, junto con la revisión de tipos de TypeScript:
+  - **API (126)**: tests de integración con Jest + Supertest (registro, códigos por email, sesiones, permisos, validaciones, inyección NoSQL, límite de intentos) y tests de contrato que corren las mismas pruebas contra la versión en memoria y contra un MongoDB real.
+  - **App (52)**: tests unitarios de la lógica (fechas, estados, plan de avisos, reglas de contraseña y del registro).
+- **60 casos de prueba documentados** con pasos, resultado esperado y estado, en [docs/casos-de-prueba.md](docs/casos-de-prueba.md): 46 con test automático y 22 probados a mano en un iPhone (Expo Go) o en la web.
+- **Recorridos en el navegador** con Playwright sobre la web local (registro, confirmación del email, recuperación de la contraseña, recarga de la página). Por ahora son scripts sueltos, no están en el repositorio ni en el CI.
+
+Algunos hallazgos:
 
 | Caso probado | Resultado | Estado |
 | --- | --- | --- |
@@ -220,6 +226,9 @@ Además de los tests automáticos, se probaron a mano casos límite desde la app
 | Elegir un aviso cuya hora ya pasó (vencimiento el 1 de diciembre con aviso «30 días antes», probado el 1 de noviembre después de las 9:00) | El aviso no se programaba, pero el formulario prometía una notificación en cada momento elegido | Corregido: el formulario muestra «Este aviso ya pasó y no se va a enviar». Cubierto por tests de borde (antes y después de las 9:00) |
 | Abrir el formulario de un recordatorio nuevo | La fecha por defecto (hoy + 30 días) hizo crear por error un recordatorio con vencimiento un mes después al probar avisos del mismo día | Corregido: el formulario arranca con la fecha de hoy |
 | La demo no dejaba registrarse («Error interno del servidor») | Atlas había pausado el cluster gratuito por inactividad: la API no podía conectarse a la base y respondía 500 en todo | Corregido: se reactivó el cluster y una tarea diaria de Vercel (`server/vercel.json`) llama a la API para que la base no vuelva a quedar inactiva |
+| Registrarse con un email inventado (`cualquiera@inventado.com`) | Se aceptaba: solo se revisaba que tuviera forma de email | Corregido: al registrarse llega un código al email y sin escribirlo no se puede entrar |
+| Registrarse en la web del celular y salir a buscar el código en Gmail | Al volver, el navegador recargó la página y quedó en el inicio, sin forma visible de escribir el código | Corregido: la app recuerda el código pendiente, vuelve sola a esa pantalla y el inicio muestra «¿Ya tenés el código?». Cubierto por test y probado en el navegador |
+| Publicar la web en Vercel después de un mes sin cambios | El build falló: Vercel no instalaba las dependencias y dependía de un caché que venció, así que descargó otra versión de Expo | Corregido: `mobile/vercel.json` pide `npm ci` antes de compilar |
 | Probar la web local contra la API de producción | El navegador bloqueó el login (CORS): la API de Vercel solo acepta la web de la demo | Comportamiento esperado, no un error. Para probar en local se usa la API local (ver «Demo en línea») |
 | Abrir la app sin conexión teniendo avisos ya programados *(revisión de código)* | Se sincronizaba con la lista vacía y se cancelaban todos los avisos del teléfono | Corregido: los avisos solo se reprograman después de cargar la lista bien al menos una vez |
 | Crear y editar recordatorios muy seguidos *(revisión de código)* | Dos sincronizaciones podían mezclarse y dejar avisos duplicados | Corregido: las sincronizaciones van en cola, de a una. Falta un test automático de la cola |
@@ -236,5 +245,5 @@ Límite conocido: como el rango se cuenta desde hoy, un recordatorio que lleva m
 - Bloqueo temporal por cuenta tras varios intentos fallidos (hoy el límite es por IP) y rechazo de contraseñas comunes.
 - Notificaciones push desde el servidor (APNs/FCM) para sincronizar varios dispositivos.
 - Modo sin conexión con cola de cambios pendientes.
-- Tests de extremo a extremo de la app (Detox o Maestro).
+- Tests de extremo a extremo en el repositorio y en el CI: los recorridos de Playwright para la web y Maestro para el teléfono.
 - Adjuntar foto del documento y recordar el costo del trámite.

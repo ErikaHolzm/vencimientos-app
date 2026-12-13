@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { authApi, type AccountUser } from '../api';
 import { clearNotifications } from '../lib/notifications';
+import { pendingVerification } from '../lib/pendingVerification';
 import { tokenStorage } from '../lib/storage';
 
 type AuthStatus = 'loading' | 'signedOut' | 'signedIn';
@@ -77,6 +78,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const verifyEmail = useCallback(
     async (email: string, code: string) => {
       const res = await authApi.verifyEmail(email, code);
+      await pendingVerification.clear();
       await startSession(res.token, res.user);
     },
     [startSession],
@@ -85,6 +87,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const resetPassword = useCallback(
     async (email: string, code: string, newPassword: string) => {
       const res = await authApi.resetPassword(email, code, newPassword);
+      await pendingVerification.clear(); // recuperar la contraseña también confirma el email
       await startSession(res.token, res.user);
     },
     [startSession],
