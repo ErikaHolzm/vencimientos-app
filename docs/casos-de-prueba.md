@@ -103,4 +103,4 @@ Estados: **Pasó** (se comporta como se espera), **Corregido** (se encontró un 
 
 - 60 casos: 46 tienen test automático (38 solo automáticos y 8 junto con prueba manual) y 22 se probaron a mano (14 solo manuales y 8 junto con test automático).
 - Resultado: 50 pasaron (uno de ellos es un comportamiento esperado), 7 se corrigieron, 1 es una observación sin corregir, 1 es una limitación de Expo Go y 1 está pendiente de probar.
-- Errores encontrados y corregidos: fechas de hace años aceptadas (CP-23), fecha por defecto un mes adelante (CP-31), avisos duplicados (CP-37) avisos perdidos cuando fallaba la carga (CP-38), la pantalla del código que se perdía al recargar (CP-55), la demo caída por la pausa de Atlas (CP-56) y el build de la web que fallaba en Vercel (CP-57).
+- Errores encontrados y corregidos: fechas de hace años aceptadas (CP-23), fecha por defecto un mes adelante (CP-31), avisos duplicados (CP-37), avisos perdidos cuando fallaba la carga (CP-38), la pantalla del código que se perdía al recargar (CP-55), la demo caída por la pausa de Atlas (CP-56) y el build de la web que fallaba en Vercel (CP-57).
