@@ -5,7 +5,11 @@ import { HttpError } from '../errors';
 export const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
   if (err instanceof HttpError) {
     res.status(err.status).json({
-      error: { message: err.message, ...(err.details !== undefined ? { details: err.details } : {}) },
+      error: {
+        message: err.message,
+        ...(err.code !== undefined ? { code: err.code } : {}),
+        ...(err.details !== undefined ? { details: err.details } : {}),
+      },
     });
     return;
   }

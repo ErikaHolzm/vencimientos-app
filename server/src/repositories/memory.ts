@@ -1,6 +1,6 @@
 import { randomUUID } from 'crypto';
 import { DuplicateEmailError } from '../errors';
-import type { Reminder, ReminderInput, User } from '../types';
+import type { CodePurpose, EmailCode, Reminder, ReminderInput, User } from '../types';
 import type { NewUser, ReminderRepo, UserRepo } from './types';
 
 /** Implementación en memoria: se usa en los tests (rápida y sin base de datos). */
@@ -22,6 +22,8 @@ export class InMemoryUserRepo implements UserRepo {
       name: data.name,
       passwordHash: data.passwordHash,
       tokenVersion: 0,
+      emailVerified: false,
+      codes: {},
       createdAt: new Date(),
     };
     this.users.set(user.id, user);
@@ -30,6 +32,42 @@ export class InMemoryUserRepo implements UserRepo {
 
   async findById(id: string): Promise<User | null> {
     return this.users.get(id) ?? null;
+  }
+
+  private patch(id: string, fn: (user: User) => User): User | null {
+    const user = this.users.get(id);
+    if (!user) return null;
+    const updated = fn(user);
+    this.users.set(id, updated);
+    return updated;
+  }
+
+  async updateUnverified(id: string, data: { name: string; passwordHash: string }): Promise<void> {
+    this.patch(id, (u) => (u.emailVerified ? u : { ...u, ...data }));
+  }
+
+  async saveCode(id: string, purpose: CodePurpose, code: EmailCode | null): Promise<void> {
+    this.patch(id, (u) => {
+      const codes = { ...u.codes };
+      if (code) codes[purpose] = { ...code };
+      else delete codes[purpose];
+      return { ...u, codes };
+    });
+  }
+
+  async countFailedCode(id: string, purpose: CodePurpose): Promise<void> {
+    this.patch(id, (u) => {
+      const current = u.codes[purpose];
+      return current ? { ...u, codes: { ...u.codes, [purpose]: { ...current, attempts: current.attempts + 1 } } } : u;
+    });
+  }
+
+  async markEmailVerified(id: string): Promise<User | null> {
+    return this.patch(id, (u) => {
+      const codes = { ...u.codes };
+      delete codes.verify;
+      return { ...u, emailVerified: true, codes };
+    });
   }
 
   async revokeTokens(id: string): Promise<void> {

@@ -35,6 +35,17 @@ const name = z
 
 export const registerSchema = z.object({ name, email, password: newPassword }).strict();
 
+const code = z
+  .string({ required_error: 'Ingresá el código' })
+  .trim()
+  .regex(/^\d{6}$/, 'El código tiene 6 números');
+
+export const emailOnlySchema = z.object({ email }).strict();
+
+export const verifyEmailSchema = z.object({ email, code }).strict();
+
+export const resetPasswordSchema = z.object({ email, code, newPassword }).strict();
+
 export const changePasswordSchema = z
   .object({
     currentPassword: z.string().min(1, 'Ingresá tu contraseña actual').max(128),

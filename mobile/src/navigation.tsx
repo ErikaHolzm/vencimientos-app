@@ -7,14 +7,22 @@ import { reminderIdFromData } from './lib/notificationTarget';
 import { AccountScreen } from './screens/AccountScreen';
 import { AuthScreen } from './screens/AuthScreen';
 import { DetailScreen } from './screens/DetailScreen';
+import { ForgotPasswordScreen } from './screens/ForgotPasswordScreen';
 import { FormScreen } from './screens/FormScreen';
 import { HomeScreen } from './screens/HomeScreen';
+import { ResetPasswordScreen } from './screens/ResetPasswordScreen';
+import { VerifyEmailScreen } from './screens/VerifyEmailScreen';
 import { useAuth } from './state/AuthContext';
 import { useReminders } from './state/RemindersContext';
 import { colors } from './theme';
 
 export type RootStackParamList = {
   Auth: undefined;
+  /** Pide el código que llegó al email después de registrarse. */
+  VerifyEmail: { email: string };
+  ForgotPassword: { email?: string } | undefined;
+  /** Código del email + contraseña nueva. */
+  ResetPassword: { email: string };
   Home: undefined;
   Detail: { id: string };
   Account: undefined;
@@ -86,7 +94,12 @@ export function Navigation() {
             <Stack.Screen name="Form" component={FormScreen} options={{ presentation: 'modal' }} />
           </>
         ) : (
-          <Stack.Screen name="Auth" component={AuthScreen} />
+          <>
+            <Stack.Screen name="Auth" component={AuthScreen} />
+            <Stack.Screen name="VerifyEmail" component={VerifyEmailScreen} />
+            <Stack.Screen name="ForgotPassword" component={ForgotPasswordScreen} />
+            <Stack.Screen name="ResetPassword" component={ResetPasswordScreen} />
+          </>
         )}
       </Stack.Navigator>
       {/* Las notificaciones programadas solo existen en el teléfono, no en la web. */}

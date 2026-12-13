@@ -4,6 +4,8 @@ export class HttpError extends Error {
     public readonly status: number,
     message: string,
     public readonly details?: unknown,
+    /** Código fijo para que la app reaccione sin depender del texto (por ejemplo, EMAIL_NOT_VERIFIED). */
+    public readonly code?: string,
   ) {
     super(message);
     this.name = 'HttpError';

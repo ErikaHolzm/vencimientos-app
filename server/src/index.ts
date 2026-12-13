@@ -2,6 +2,7 @@ import 'dotenv/config';
 import mongoose from 'mongoose';
 import { createApp } from './app';
 import { loadConfig } from './config';
+import { createMailer } from './mailer';
 import { ensureIndexes, MongoReminderRepo, MongoUserRepo } from './repositories/mongo';
 
 async function main(): Promise<void> {
@@ -12,7 +13,12 @@ async function main(): Promise<void> {
   await mongoose.connect(config.mongoUri);
   await ensureIndexes();
 
-  const app = createApp({ users: new MongoUserRepo(), reminders: new MongoReminderRepo(), config });
+  const app = createApp({
+    users: new MongoUserRepo(),
+    reminders: new MongoReminderRepo(),
+    config,
+    mailer: createMailer(config),
+  });
   const server = app.listen(config.port, () => {
     console.log(`API escuchando en el puerto ${config.port}`);
   });

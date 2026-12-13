@@ -1,21 +1,36 @@
 import jwt from 'jsonwebtoken';
 import request from 'supertest';
-import { buildApp, PASSWORD, registerUser, testConfig, validReminder } from './helpers';
+import { buildApp, lastCode, mailerOf, PASSWORD, registerUser, testConfig, validReminder } from './helpers';
 
 describe('POST /api/auth/register', () => {
-  it('crea el usuario y devuelve un token (sin exponer el hash)', async () => {
+  it('crea la cuenta sin sesión y manda un código de 6 números al email', async () => {
     const app = buildApp();
     const res = await request(app).post('/api/auth/register').send({ name: 'Ana', email: 'Ana@Example.com', password: PASSWORD });
 
     expect(res.status).toBe(201);
-    expect(typeof res.body.token).toBe('string');
-    expect(res.body.user.email).toBe('ana@example.com'); // se normaliza a minúsculas
-    expect(JSON.stringify(res.body)).not.toContain('passwordHash');
+    expect(res.body).toEqual({ verificationRequired: true, email: 'ana@example.com' }); // email en minúsculas
+    expect(res.body.token).toBeUndefined();
+    const [mail] = mailerOf(app).to('ana@example.com');
+    expect(mail?.subject).toMatch(/^\d{6} es tu código/);
+    expect(mail?.text).toContain('Hola, Ana');
   });
 
-  it('rechaza un email repetido con 409', async () => {
+  it('con el código correcto confirma el email y devuelve la sesión (sin exponer el hash)', async () => {
     const app = buildApp();
     await request(app).post('/api/auth/register').send({ name: 'Ana', email: 'ana@example.com', password: PASSWORD });
+    const res = await request(app)
+      .post('/api/auth/verify-email')
+      .send({ email: 'ana@example.com', code: lastCode(app, 'ana@example.com') });
+
+    expect(res.status).toBe(200);
+    expect(typeof res.body.token).toBe('string');
+    expect(res.body.user).toEqual({ id: expect.any(String), email: 'ana@example.com', name: 'Ana' });
+    expect(JSON.stringify(res.body)).not.toMatch(/passwordHash|codes|hash/);
+  });
+
+  it('rechaza un email repetido con 409 una vez confirmado', async () => {
+    const app = buildApp();
+    await registerUser(app, 'ana@example.com');
     const res = await request(app).post('/api/auth/register').send({ name: 'Ana', email: 'ANA@example.com', password: PASSWORD });
 
     expect(res.status).toBe(409);
@@ -61,12 +76,16 @@ describe('POST /api/auth/register', () => {
   });
 
   it('guarda el nombre sin espacios de más y lo devuelve', async () => {
-    const res = await request(buildApp())
+    const app = buildApp();
+    const res = await request(app)
       .post('/api/auth/register')
       .send({ name: '  María   José  O’Brien ', email: 'ana@example.com', password: PASSWORD });
-
     expect(res.status).toBe(201);
-    expect(res.body.user.name).toBe('María José O’Brien');
+    const verified = await request(app)
+      .post('/api/auth/verify-email')
+      .send({ email: 'ana@example.com', code: lastCode(app, 'ana@example.com') });
+
+    expect(verified.body.user.name).toBe('María José O’Brien');
   });
 
   it.each([
@@ -95,7 +114,7 @@ describe('POST /api/auth/register', () => {
 describe('POST /api/auth/login', () => {
   it('devuelve un token con credenciales correctas', async () => {
     const app = buildApp();
-    await request(app).post('/api/auth/register').send({ name: 'Ana', email: 'ana@example.com', password: PASSWORD });
+    await registerUser(app, 'ana@example.com');
     const res = await request(app).post('/api/auth/login').send({ email: 'ana@example.com', password: PASSWORD });
 
     expect(res.status).toBe(200);
@@ -308,5 +327,181 @@ describe('tokens', () => {
     const legacy = jwt.sign({}, testConfig.jwtSecret, { algorithm: 'HS256', subject: id, expiresIn: 3600 });
     const res = await request(app).get('/api/reminders').set('Authorization', `Bearer ${legacy}`);
     expect(res.status).toBe(401);
+  });
+});
+
+describe('verificación del email', () => {
+  const EMAIL = 'ana@example.com';
+  const register = (app: ReturnType<typeof buildApp>, password = PASSWORD, name = 'Ana') =>
+    request(app).post('/api/auth/register').send({ name, email: EMAIL, password });
+  const verify = (app: ReturnType<typeof buildApp>, code: string) =>
+    request(app).post('/api/auth/verify-email').send({ email: EMAIL, code });
+  const wrong = (code: string) => (code === '000000' ? '111111' : '000000');
+
+  it('sin confirmar no puede entrar: el login responde 403 EMAIL_NOT_VERIFIED', async () => {
+    const app = buildApp();
+    await register(app);
+    const res = await request(app).post('/api/auth/login').send({ email: EMAIL, password: PASSWORD });
+
+    expect(res.status).toBe(403);
+    expect(res.body.error.code).toBe('EMAIL_NOT_VERIFIED');
+  });
+
+  it('con una contraseña incorrecta no revela que la cuenta está sin confirmar', async () => {
+    const app = buildApp();
+    await register(app);
+    const res = await request(app).post('/api/auth/login').send({ email: EMAIL, password: 'Otra-Clave-999' });
+
+    expect(res.status).toBe(401);
+  });
+
+  it('rechaza un código incorrecto y, después de 5 intentos fallidos, también el correcto', async () => {
+    const app = buildApp();
+    await register(app);
+    const code = lastCode(app, EMAIL);
+
+    for (let i = 0; i < 5; i++) expect((await verify(app, wrong(code))).status).toBe(400);
+    expect((await verify(app, code)).status).toBe(400);
+  });
+
+  it('rechaza un código vencido (15 minutos)', async () => {
+    jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate', 'setTimeout', 'setInterval'] });
+    try {
+      const app = buildApp();
+      await register(app);
+      const code = lastCode(app, EMAIL);
+      jest.setSystemTime(Date.now() + 15 * 60 * 1000 + 1000);
+
+      expect((await verify(app, code)).status).toBe(400);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('un código sirve una sola vez', async () => {
+    const app = buildApp();
+    await register(app);
+    const code = lastCode(app, EMAIL);
+
+    expect((await verify(app, code)).status).toBe(200);
+    expect((await verify(app, code)).status).toBe(400);
+  });
+
+  it('valida el formato del código', async () => {
+    const app = buildApp();
+    await register(app);
+    expect((await verify(app, '12345')).status).toBe(400);
+    expect((await verify(app, 'abcdef')).status).toBe(400);
+  });
+
+  it('no manda más de un email por minuto, pero el código anterior sigue sirviendo', async () => {
+    const app = buildApp();
+    await register(app);
+    const code = lastCode(app, EMAIL);
+    const resend = await request(app).post('/api/auth/resend-verification').send({ email: EMAIL });
+
+    expect(resend.status).toBe(204);
+    expect(mailerOf(app).to(EMAIL)).toHaveLength(1);
+    expect((await verify(app, code)).status).toBe(200);
+  });
+
+  it('reenviar responde igual aunque el email no exista (no revela cuentas)', async () => {
+    const res = await request(buildApp()).post('/api/auth/resend-verification').send({ email: 'nadie@example.com' });
+    expect(res.status).toBe(204);
+  });
+
+  it('registrarse de nuevo sin haber confirmado actualiza la contraseña y el nombre', async () => {
+    const app = buildApp();
+    await register(app, 'Primera-Clave-111', 'Ana');
+    await register(app, PASSWORD, 'Ana María');
+    const res = await verify(app, lastCode(app, EMAIL));
+
+    expect(res.body.user.name).toBe('Ana María');
+    const login = await request(app).post('/api/auth/login').send({ email: EMAIL, password: PASSWORD });
+    expect(login.status).toBe(200);
+  });
+
+  it('si el email no se puede mandar responde 502 y deja pedir otro enseguida', async () => {
+    const app = buildApp();
+    mailerOf(app).failNext = true;
+
+    expect((await register(app)).status).toBe(502);
+    const resend = await request(app).post('/api/auth/resend-verification').send({ email: EMAIL });
+    expect(resend.status).toBe(204);
+    expect((await verify(app, lastCode(app, EMAIL))).status).toBe(200);
+  });
+
+  it('escapa el nombre en el HTML del email', async () => {
+    const app = buildApp();
+    await register(app, PASSWORD, "D'Angelo");
+    expect(mailerOf(app).to(EMAIL)[0]?.html).toContain('D&#39;Angelo');
+  });
+});
+
+describe('recuperar la contraseña', () => {
+  const EMAIL = 'ana@example.com';
+  const NEW_PASSWORD = 'Nueva-Clave-456';
+
+  const forgot = (app: ReturnType<typeof buildApp>, email = EMAIL) =>
+    request(app).post('/api/auth/forgot-password').send({ email });
+  const reset = (app: ReturnType<typeof buildApp>, code: string, newPassword = NEW_PASSWORD) =>
+    request(app).post('/api/auth/reset-password').send({ email: EMAIL, code, newPassword });
+
+  it('con el código cambia la contraseña, cierra las otras sesiones y abre una nueva', async () => {
+    const app = buildApp();
+    const oldToken = await registerUser(app, EMAIL);
+
+    expect((await forgot(app)).status).toBe(204);
+    expect(mailerOf(app).to(EMAIL).at(-1)?.subject).toContain('cambiar la contraseña');
+    const res = await reset(app, lastCode(app, EMAIL));
+
+    expect(res.status).toBe(200);
+    expect(typeof res.body.token).toBe('string');
+    expect((await request(app).get('/api/reminders').set('Authorization', `Bearer ${oldToken}`)).status).toBe(401);
+    expect((await request(app).post('/api/auth/login').send({ email: EMAIL, password: PASSWORD })).status).toBe(401);
+    expect((await request(app).post('/api/auth/login').send({ email: EMAIL, password: NEW_PASSWORD })).status).toBe(200);
+  });
+
+  it('responde igual si el email no existe, y no manda nada', async () => {
+    const app = buildApp();
+    const res = await forgot(app, 'nadie@example.com');
+
+    expect(res.status).toBe(204);
+    expect(mailerOf(app).sent).toHaveLength(0);
+  });
+
+  it('el código de verificación no sirve para cambiar la contraseña', async () => {
+    const app = buildApp();
+    await request(app).post('/api/auth/register').send({ name: 'Ana', email: EMAIL, password: PASSWORD });
+
+    expect((await reset(app, lastCode(app, EMAIL))).status).toBe(400);
+  });
+
+  it('el código sirve una sola vez', async () => {
+    const app = buildApp();
+    await registerUser(app, EMAIL);
+    await forgot(app);
+    const code = lastCode(app, EMAIL);
+
+    expect((await reset(app, code)).status).toBe(200);
+    expect((await reset(app, code, 'Otra-Clave-789')).status).toBe(400);
+  });
+
+  it('exige que la contraseña nueva cumpla las reglas', async () => {
+    const app = buildApp();
+    await registerUser(app, EMAIL);
+    await forgot(app);
+
+    expect((await reset(app, lastCode(app, EMAIL), 'debil')).status).toBe(400);
+  });
+
+  it('también confirma el email de una cuenta que no lo había confirmado', async () => {
+    const app = buildApp();
+    await request(app).post('/api/auth/register').send({ name: 'Ana', email: EMAIL, password: PASSWORD });
+    await forgot(app);
+    const res = await reset(app, lastCode(app, EMAIL));
+
+    expect(res.status).toBe(200);
+    expect((await request(app).post('/api/auth/login').send({ email: EMAIL, password: NEW_PASSWORD })).status).toBe(200);
   });
 });

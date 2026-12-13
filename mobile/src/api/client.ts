@@ -4,6 +4,8 @@ export class ApiError extends Error {
   constructor(
     public readonly status: number,
     message: string,
+    /** Código fijo del servidor (por ejemplo EMAIL_NOT_VERIFIED), para reaccionar sin depender del texto. */
+    public readonly code?: string,
   ) {
     super(message);
     this.name = 'ApiError';
@@ -50,13 +52,14 @@ export async function request<T>(path: string, { method = 'GET', body, token }: 
   }
 
   if (!response.ok) {
-    const error = (data as { error?: { message?: string; details?: Array<{ mensaje?: string }> } } | null)?.error;
+    const error = (data as { error?: { message?: string; code?: string; details?: Array<{ mensaje?: string }> } } | null)
+      ?.error;
     // Si el servidor explica qué campo falló, se muestra ese detalle en lugar del mensaje genérico.
     const detail = error?.details
       ?.map((d) => d.mensaje)
       .filter(Boolean)
       .join(' ');
-    throw new ApiError(response.status, detail || error?.message || 'Ocurrió un error inesperado.');
+    throw new ApiError(response.status, detail || error?.message || 'Ocurrió un error inesperado.', error?.code);
   }
   return data as T;
 }

@@ -16,8 +16,22 @@ interface AuthResponse {
 export const authApi = {
   login: (email: string, password: string) =>
     request<AuthResponse>('/api/auth/login', { method: 'POST', body: { email, password } }),
+  /** Crea la cuenta sin sesión: el servidor manda un código al email para confirmarla. */
   register: (name: string, email: string, password: string) =>
-    request<AuthResponse>('/api/auth/register', { method: 'POST', body: { name, email, password } }),
+    request<{ verificationRequired: true; email: string }>('/api/auth/register', {
+      method: 'POST',
+      body: { name, email, password },
+    }),
+  /** Confirma el email con el código y abre la sesión. */
+  verifyEmail: (email: string, code: string) =>
+    request<AuthResponse>('/api/auth/verify-email', { method: 'POST', body: { email, code } }),
+  resendVerification: (email: string) =>
+    request<void>('/api/auth/resend-verification', { method: 'POST', body: { email } }),
+  /** Manda un código para cambiar la contraseña (responde igual si el email no existe). */
+  forgotPassword: (email: string) => request<void>('/api/auth/forgot-password', { method: 'POST', body: { email } }),
+  /** Cambia la contraseña con el código y abre la sesión. */
+  resetPassword: (email: string, code: string, newPassword: string) =>
+    request<AuthResponse>('/api/auth/reset-password', { method: 'POST', body: { email, code, newPassword } }),
   /** Datos de la cuenta con sesión iniciada. */
   me: async (token: string) => (await request<{ user: AccountUser }>('/api/auth/me', { token })).user,
   /** Invalida el token en el servidor. */

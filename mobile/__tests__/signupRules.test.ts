@@ -1,4 +1,4 @@
-import { firstName, isPlausibleEmail, isValidName, nameProblem, normalizeName } from '../src/lib/signupRules';
+import { cleanCode, firstName, isPlausibleEmail, isValidName, nameProblem, normalizeName } from '../src/lib/signupRules';
 
 describe('nombre', () => {
   it('compacta espacios como el servidor', () => {
@@ -43,5 +43,13 @@ describe('firstName', () => {
     expect(firstName(' María José ')).toBe('María');
     expect(firstName('')).toBe('');
     expect(firstName(undefined)).toBe('');
+  });
+});
+
+describe('cleanCode', () => {
+  it('deja solo 6 números aunque se pegue con espacios o guiones', () => {
+    expect(cleanCode(' 123 456 ')).toBe('123456');
+    expect(cleanCode('123-4567')).toBe('123456');
+    expect(cleanCode('abc')).toBe('');
   });
 });

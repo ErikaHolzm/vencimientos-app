@@ -36,3 +36,10 @@ export function isPlausibleEmail(raw: string): boolean {
 export function firstName(name: string | null | undefined): string {
   return normalizeName(name ?? '').split(' ')[0] ?? '';
 }
+
+export const CODE_LENGTH = 6;
+
+/** Deja solo los números del código (por si se pega con espacios o guiones) y corta en 6. */
+export function cleanCode(raw: string): string {
+  return raw.replace(/\D/g, '').slice(0, CODE_LENGTH);
+}

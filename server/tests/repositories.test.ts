@@ -120,6 +120,79 @@ describe.each(implementations)('repositorio de usuarios: sesión y cuenta (%s)',
     expect(await users.remove(created.id)).toBe(false);
     expect(await users.remove('no-es-un-id')).toBe(false);
   });
+
+  it('una cuenta nueva empieza sin confirmar y sin códigos', async () => {
+    const { users } = build();
+    const created = await users.create({ name: 'Ana', email: 'ana@example.com', passwordHash: 'hash' });
+
+    expect(created.emailVerified).toBe(false);
+    expect(created.codes).toEqual({});
+    expect((await users.findById(created.id))?.emailVerified).toBe(false);
+  });
+
+  it('guarda, cuenta intentos y borra códigos por separado según el propósito', async () => {
+    const { users } = build();
+    const { id } = await users.create({ name: 'Ana', email: 'ana@example.com', passwordHash: 'hash' });
+    const code = (hash: string) => ({
+      hash,
+      expiresAt: new Date('2030-01-01T00:00:00Z'),
+      attempts: 0,
+      sentAt: new Date('2029-12-31T23:45:00Z'),
+    });
+
+    await users.saveCode(id, 'verify', code('aaa'));
+    await users.saveCode(id, 'reset', code('bbb'));
+    await users.countFailedCode(id, 'verify');
+    await users.countFailedCode(id, 'verify');
+
+    let found = await users.findById(id);
+    expect(found?.codes.verify).toEqual({ ...code('aaa'), attempts: 2 });
+    expect(found?.codes.reset).toEqual(code('bbb'));
+
+    await users.saveCode(id, 'reset', null);
+    found = await users.findById(id);
+    expect(found?.codes.reset).toBeUndefined();
+    expect(found?.codes.verify?.hash).toBe('aaa');
+  });
+
+  it('markEmailVerified confirma el email y borra solo el código de verificación', async () => {
+    const { users } = build();
+    const { id } = await users.create({ name: 'Ana', email: 'ana@example.com', passwordHash: 'hash' });
+    const code = { hash: 'x', expiresAt: new Date('2030-01-01T00:00:00Z'), attempts: 0, sentAt: new Date('2029-12-31T00:00:00Z') };
+    await users.saveCode(id, 'verify', code);
+    await users.saveCode(id, 'reset', code);
+
+    const updated = await users.markEmailVerified(id);
+    expect(updated?.emailVerified).toBe(true);
+    expect(updated?.codes.verify).toBeUndefined();
+    expect(updated?.codes.reset).toEqual(code);
+    expect(await users.markEmailVerified(newId())).toBeNull();
+  });
+
+  it('updateUnverified cambia nombre y contraseña solo si el email no está confirmado', async () => {
+    const { users } = build();
+    const { id } = await users.create({ name: 'Ana', email: 'ana@example.com', passwordHash: 'viejo' });
+
+    await users.updateUnverified(id, { name: 'Ana María', passwordHash: 'nuevo' });
+    expect(await users.findById(id)).toMatchObject({ name: 'Ana María', passwordHash: 'nuevo' });
+
+    await users.markEmailVerified(id);
+    await users.updateUnverified(id, { name: 'Intruso', passwordHash: 'robado' });
+    expect(await users.findById(id)).toMatchObject({ name: 'Ana María', passwordHash: 'nuevo' });
+  });
+});
+
+describe('cuentas creadas antes de la verificación por email (MongoDB real)', () => {
+  it('sin el campo emailVerified cuentan como confirmadas, así siguen pudiendo entrar', async () => {
+    await mongoose.connection
+      .collection('users')
+      .insertOne({ email: 'vieja@example.com', passwordHash: 'hash', tokenVersion: 0, createdAt: new Date() });
+
+    const user = await new MongoUserRepo().findByEmail('vieja@example.com');
+    expect(user?.emailVerified).toBe(true);
+    expect(user?.name).toBe('');
+    expect(user?.codes).toEqual({});
+  });
 });
 
 describe.each(implementations)('repositorio de recordatorios (%s)', (_name, build) => {

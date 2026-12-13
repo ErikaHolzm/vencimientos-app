@@ -28,6 +28,8 @@ Proyecto full stack hecho con TypeScript de punta a punta:
 ## Qué hace
 
 - Registro con nombre, email y contraseña (repetida para confirmar, con botón para mostrarla) e inicio de sesión. Cada persona ve solo sus recordatorios y la app la saluda por su nombre.
+- Confirmación del email: al registrarse llega un código de 6 números y hasta escribirlo no se puede entrar. Así solo se aceptan emails reales.
+- «¿Olvidaste tu contraseña?»: llega un código por email para elegir una contraseña nueva.
 - Crear, editar y borrar recordatorios con categoría, fecha y avisos (30, 15, 7, 1 días antes o el mismo día).
 - Contraseña segura al registrarse: la app va tildando los requisitos (largo, mayúscula, minúscula, número y símbolo).
 - Mi cuenta: cambiar la contraseña y eliminar la cuenta (con todos sus datos).
@@ -81,6 +83,7 @@ Completá `.env`:
 - `MONGODB_URI`: la cadena de conexión de tu cluster de Atlas. En Atlas creá un usuario de base de datos con permisos mínimos (solo lectura/escritura sobre esta base) y agregá tu IP a la lista de accesos.
 - `JWT_SECRET`: un secreto aleatorio de 32+ caracteres. Generalo con
   `node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"`
+- `GMAIL_USER` y `GMAIL_APP_PASSWORD` (opcionales en tu computadora): la cuenta de Gmail que manda los códigos y una [contraseña de aplicación](https://myaccount.google.com/apppasswords) de esa cuenta. Si los dejás vacíos, los códigos aparecen en la consola donde corre la API.
 
 Después:
 
@@ -119,7 +122,7 @@ La app también corre en el navegador (Expo para web) y la API se publica como f
 
 | Proyecto | Root Directory | Cómo se construye | Variables de entorno |
 | --- | --- | --- | --- |
-| API | `server` | Vercel detecta `server/server.ts` (Express) sin configuración | `MONGODB_URI`, `JWT_SECRET`, `CORS_ORIGINS` (la URL de la web), `TRUST_PROXY=1` |
+| API | `server` | Vercel detecta `server/server.ts` (Express) sin configuración | `MONGODB_URI`, `JWT_SECRET`, `CORS_ORIGINS` (la URL de la web), `TRUST_PROXY=1`, `GMAIL_USER`, `GMAIL_APP_PASSWORD` |
 | Web | `mobile` | `mobile/vercel.json` (`npx expo export -p web`, salida en `dist`) | `EXPO_PUBLIC_API_URL` (la URL de la API) |
 
 Para probarla localmente en el navegador: `cd mobile`, `npx expo install react-dom react-native-web @expo/metro-runtime` (una sola vez) y `npx expo start --web`. Para poder iniciar sesión desde la web local, `mobile/.env` tiene que apuntar a tu API local (por ejemplo `http://TU-IP:4000`) y `server/.env` tiene que incluir `CORS_ORIGINS=http://localhost:8081` (el puerto que muestre el navegador): la API de Vercel solo acepta la web de la demo.
@@ -143,8 +146,12 @@ Todas las rutas de `/api/reminders` requieren el header `Authorization: Bearer <
 
 | Método | Ruta | Descripción |
 | --- | --- | --- |
-| POST | `/api/auth/register` | Crea la cuenta con `{ name, email, password }`. Devuelve `{ token, user }` |
-| POST | `/api/auth/login` | Inicia sesión. Devuelve `{ token, user }` |
+| POST | `/api/auth/register` | Crea la cuenta con `{ name, email, password }` y manda un código al email. Devuelve `{ verificationRequired: true, email }` (todavía sin sesión) |
+| POST | `/api/auth/verify-email` | Confirma el email con `{ email, code }`. Devuelve `{ token, user }` |
+| POST | `/api/auth/resend-verification` | Manda otro código de confirmación (`{ email }`); responde 204 exista o no la cuenta |
+| POST | `/api/auth/login` | Inicia sesión. Devuelve `{ token, user }`. Si falta confirmar el email responde 403 con `code: EMAIL_NOT_VERIFIED` y manda un código |
+| POST | `/api/auth/forgot-password` | Manda un código para cambiar la contraseña (`{ email }`); responde 204 exista o no la cuenta |
+| POST | `/api/auth/reset-password` | Cambia la contraseña con `{ email, code, newPassword }`; cierra las demás sesiones y devuelve `{ token, user }` |
 | GET | `/api/auth/me` | Datos de la cuenta: `{ user: { id, email, name } }` (requiere token) |
 | POST | `/api/auth/logout` | Cierra sesión: el token deja de servir (requiere token) |
 | POST | `/api/auth/change-password` | Cambia la contraseña con `{ currentPassword, newPassword }`; cierra las demás sesiones y devuelve un token nuevo |
@@ -171,6 +178,7 @@ Los errores tienen siempre la forma `{ "error": { "message": "...", "details": [
 ## Decisiones de seguridad
 
 - **Contraseñas** guardadas con hash bcrypt (nunca en texto). Al crearlas o cambiarlas se exige un largo de 10 a 72 caracteres (72 es el límite de bcrypt, para no truncar en silencio) y que tengan mayúscula, minúscula, número y símbolo. La app muestra los requisitos tildándose mientras se escribe, y el servidor los vuelve a validar. Al ingresar no se aplican, así las cuentas anteriores siguen funcionando.
+- **Códigos por email** (confirmar la cuenta y recuperar la contraseña): 6 números al azar con `crypto.randomInt`, guardados como HMAC-SHA256 (nunca en texto) y atados a la cuenta y a su propósito, así uno de confirmación no sirve para cambiar la contraseña. Vencen a los 15 minutos, se invalidan después de 5 intentos fallidos, sirven una sola vez y no se manda más de un email por minuto a la misma cuenta. Pedir un código responde igual exista o no la cuenta.
 - **JWT** firmado con HS256, con el algoritmo fijado al verificar (se rechazan tokens `alg: none` o firmados con otro secreto) y con vencimiento.
 - **Sin enumeración de usuarios**: login responde igual si el email no existe o si la contraseña está mal, y tarda lo mismo en ambos casos.
 - **Sesiones revocables**: cada usuario tiene una versión de token que viaja dentro del JWT. Cerrar sesión o cambiar la contraseña la incrementa, así que los tokens anteriores dejan de funcionar aunque no hayan vencido (el servidor lo comprueba en cada pedido autenticado). Un token robado deja de servir al cambiar la contraseña.
@@ -190,6 +198,8 @@ Los errores tienen siempre la forma `{ "error": { "message": "...", "details": [
 - **Avisos protegidos de dos problemas**: no se reprograman hasta que la lista se cargó bien al menos una vez (así una caída de red no borra los avisos que ya estaban programados) y las sincronizaciones se ponen en cola, de a una, para que no se pisen ni dejen avisos duplicados.
 - **Expo Go**: con la app cerrada del todo, tocar un aviso abre Expo Go y no la app (es un límite de Expo Go); en una app instalada debería abrirse directo.
 - **Fechas como texto `AAAA-MM-DD`**: un vencimiento es un día de calendario, no un instante; así se evitan errores de zona horaria.
+- **Emails con Gmail** (SMTP con una contraseña de aplicación): gratis y sin dominio propio, con un límite de unos 500 emails por día. Para una app real convendría un servicio de envío con dominio propio (mejor entrega y menos riesgo de spam). Sin Gmail configurado, en desarrollo los códigos se muestran en la consola del servidor; en producción el servidor no arranca sin él.
+- **Pedir un código no revela si la cuenta existe** por la respuesta, pero sí podría por el tiempo (mandar el email tarda). Es una pista menor: el registro ya responde 409 si el email está tomado.
 - **Un solo token de sesión (7 días)**, sin refresh tokens. La revocación se resuelve con la versión de token (un dato más en el usuario y una lectura por pedido); a cambio no hace falta una lista de tokens revocados.
 
 ## Pruebas de calidad

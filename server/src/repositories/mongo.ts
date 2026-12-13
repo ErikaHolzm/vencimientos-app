@@ -1,6 +1,6 @@
 import mongoose, { Schema, Types } from 'mongoose';
 import { DuplicateEmailError } from '../errors';
-import { CATEGORIES, type Category, type Reminder, type ReminderInput, type User } from '../types';
+import { CATEGORIES, type Category, type CodePurpose, type EmailCode, type Reminder, type ReminderInput, type User } from '../types';
 import type { NewUser, ReminderRepo, UserRepo } from './types';
 
 // Forma de los documentos tal como los devuelve .lean() (objetos planos).
@@ -10,6 +10,8 @@ interface UserLean {
   name?: string; // las cuentas creadas antes de pedir el nombre no lo tienen
   passwordHash: string;
   tokenVersion?: number; // las cuentas creadas antes de esta mejora no lo tienen
+  emailVerified?: boolean; // ídem: las cuentas anteriores a la verificación no lo tienen
+  codes?: Partial<Record<CodePurpose, EmailCode>>;
   createdAt: Date;
 }
 
@@ -24,12 +26,28 @@ interface ReminderLean {
   updatedAt: Date;
 }
 
+const codeSchema = new Schema(
+  {
+    hash: { type: String, required: true },
+    expiresAt: { type: Date, required: true },
+    attempts: { type: Number, default: 0 },
+    sentAt: { type: Date, required: true },
+  },
+  { _id: false },
+);
+
 const userSchema = new Schema(
   {
     email: { type: String, required: true, unique: true, lowercase: true, trim: true },
     name: { type: String, trim: true, maxlength: 60, default: '' },
     passwordHash: { type: String, required: true },
     tokenVersion: { type: Number, default: 0 },
+    // Sin valor por defecto a propósito: si falta, es una cuenta anterior a la verificación.
+    emailVerified: { type: Boolean },
+    codes: {
+      verify: { type: codeSchema, default: undefined },
+      reset: { type: codeSchema, default: undefined },
+    },
   },
   { timestamps: true },
 );
@@ -66,6 +84,8 @@ function toUser(d: UserLean): User {
     name: d.name ?? '',
     passwordHash: d.passwordHash,
     tokenVersion: d.tokenVersion ?? 0,
+    emailVerified: d.emailVerified ?? true,
+    codes: { ...(d.codes?.verify ? { verify: d.codes.verify } : {}), ...(d.codes?.reset ? { reset: d.codes.reset } : {}) },
     createdAt: d.createdAt,
   };
 }
@@ -111,6 +131,38 @@ export class MongoUserRepo implements UserRepo {
     return res.deletedCount === 1;
   }
 
+  async updateUnverified(id: string, data: { name: string; passwordHash: string }): Promise<void> {
+    if (!OBJECT_ID.test(id)) return;
+    await UserModel.updateOne(
+      { _id: new Types.ObjectId(id), emailVerified: false },
+      { $set: { name: data.name, passwordHash: data.passwordHash } },
+    );
+  }
+
+  async saveCode(id: string, purpose: CodePurpose, code: EmailCode | null): Promise<void> {
+    if (!OBJECT_ID.test(id)) return;
+    const field = `codes.${purpose}`;
+    await UserModel.updateOne(
+      { _id: new Types.ObjectId(id) },
+      code ? { $set: { [field]: { ...code } } } : { $unset: { [field]: 1 } },
+    );
+  }
+
+  async countFailedCode(id: string, purpose: CodePurpose): Promise<void> {
+    if (!OBJECT_ID.test(id)) return;
+    await UserModel.updateOne({ _id: new Types.ObjectId(id) }, { $inc: { [`codes.${purpose}.attempts`]: 1 } });
+  }
+
+  async markEmailVerified(id: string): Promise<User | null> {
+    if (!OBJECT_ID.test(id)) return null;
+    const doc = (await UserModel.findOneAndUpdate(
+      { _id: new Types.ObjectId(id) },
+      { $set: { emailVerified: true }, $unset: { 'codes.verify': 1 } },
+      { new: true },
+    ).lean()) as unknown as UserLean | null;
+    return doc ? toUser(doc) : null;
+  }
+
   async findByEmail(email: string): Promise<User | null> {
     const doc = (await UserModel.findOne({ email }).lean()) as unknown as UserLean | null;
     return doc ? toUser(doc) : null;
@@ -118,7 +170,12 @@ export class MongoUserRepo implements UserRepo {
 
   async create(data: NewUser): Promise<User> {
     try {
-      const doc = await UserModel.create({ email: data.email, name: data.name, passwordHash: data.passwordHash });
+      const doc = await UserModel.create({
+        email: data.email,
+        name: data.name,
+        passwordHash: data.passwordHash,
+        emailVerified: false,
+      });
       return toUser(doc.toObject() as unknown as UserLean);
     } catch (err) {
       if (isDuplicateKeyError(err)) throw new DuplicateEmailError();

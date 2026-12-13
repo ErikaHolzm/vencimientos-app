@@ -1,6 +1,6 @@
 # Casos de prueba — Vencimientos
 
-Documento de pruebas de la app (API + app móvil). Tipo **Auto** = lo cubre un test automático (se corre en cada push con GitHub Actions); **Manual** = probado a mano en un iPhone (Expo Go) o en la demo web. Última revisión: 1 de noviembre de 2026.
+Documento de pruebas de la app (API + app móvil). Tipo **Auto** = lo cubre un test automático (se corre en cada push con GitHub Actions); **Manual** = probado a mano en un iPhone (Expo Go) o en la demo web. Las pruebas manuales de la web local se hicieron recorriendo las pantallas en Chrome con un script de Playwright. Última revisión: 13 de diciembre de 2026.
 
 Estados: **Pasó** (se comporta como se espera), **Corregido** (se encontró un error, se arregló y se volvió a probar), **Pendiente** (todavía no se probó).
 
@@ -8,8 +8,8 @@ Estados: **Pasó** (se comporta como se espera), **Corregido** (se encontró un 
 
 | ID | Caso | Pasos | Resultado esperado | Tipo | Estado |
 | --- | --- | --- | --- | --- | --- |
-| CP-01 | Registro correcto | Registrarse con email y contraseña válidos | Se crea la cuenta y devuelve un token, sin exponer la contraseña ni su hash | Auto | Pasó |
-| CP-02 | Email repetido | Registrarse dos veces con el mismo email | 409 | Auto | Pasó |
+| CP-01 | Registro correcto | Registrarse con nombre, email y contraseña válidos y confirmar el código | Se crea la cuenta sin sesión y llega un código; con el código devuelve un token, sin exponer la contraseña, su hash ni el código | Auto | Pasó |
+| CP-02 | Email repetido | Registrarse con un email ya confirmado | 409 | Auto | Pasó |
 | CP-03 | Contraseña corta | Registrarse con menos de 10 caracteres | 400 con mensaje claro | Auto | Pasó |
 | CP-03b | Contraseña débil | Registrarse o cambiarla sin mayúscula, minúscula, número o símbolo | 400 y el mensaje dice qué falta; con todo, se acepta | Auto | Pasó |
 | CP-03c | Nombre inválido | Registrarse sin nombre, con una sola letra, con números o símbolos, o con más de 60 caracteres | 400; con espacios de más se guarda compactado | Auto | Pasó |
@@ -22,6 +22,23 @@ Estados: **Pasó** (se comporta como se espera), **Corregido** (se encontró un 
 | CP-09 | Cerrar sesión | Cerrar sesión y reusar el token | El token viejo deja de servir; entrar de nuevo funciona | Auto | Pasó |
 | CP-10 | Cambiar contraseña | Cambiarla con la actual correcta / incorrecta | Correcta: el token viejo se invalida y llega uno nuevo. Incorrecta: 403 y no cambia nada | Auto | Pasó |
 | CP-11 | Eliminar cuenta | Eliminarla con contraseña correcta / incorrecta | Correcta: se borran cuenta y recordatorios. Incorrecta: 403 y no se borra nada. No toca datos de otros | Auto | Pasó |
+
+## 1b. Confirmación del email y recuperación de contraseña
+
+| ID | Caso | Pasos | Resultado esperado | Tipo | Estado |
+| --- | --- | --- | --- | --- | --- |
+| CP-43 | Código al registrarse | Registrarse | No devuelve token; llega un email con un código de 6 números y el nombre de la persona (escapado en el HTML) | Auto | Pasó |
+| CP-44 | Ingresar sin confirmar | Registrarse y, sin poner el código, intentar ingresar | Con la contraseña correcta: 403 `EMAIL_NOT_VERIFIED` y la app abre la pantalla del código. Con una incorrecta: 401, sin revelar que la cuenta existe | Auto + Manual | Pasó |
+| CP-45 | Código incorrecto | Escribir un código equivocado; repetirlo 5 veces | 400 «El código es incorrecto o venció»; después de 5 fallos, ni el correcto sirve | Auto + Manual | Pasó |
+| CP-46 | Código vencido | Usar el código 15 minutos después | 400 | Auto | Pasó |
+| CP-47 | Código de un solo uso | Usar dos veces el mismo código (confirmación y recuperación) | La segunda vez, 400 | Auto | Pasó |
+| CP-48 | Reenviar código | Pedir otro código enseguida | Responde igual pero no manda otro email antes de un minuto; el anterior sigue sirviendo. La app muestra la cuenta regresiva | Auto | Pasó |
+| CP-49 | Falla el envío del email | Simular que Gmail no responde | 502 con mensaje claro; se puede pedir otro código sin esperar | Auto | Pasó |
+| CP-50 | Recuperar la contraseña | «¿Olvidaste tu contraseña?», código y contraseña nueva | Entra con la nueva; la vieja da 401 y las otras sesiones se cierran | Auto + Manual | Pasó |
+| CP-51 | Recuperar con un email que no existe | Pedir el código para un email sin cuenta | Misma respuesta y misma pantalla; no se manda nada | Auto + Manual | Pasó |
+| CP-52 | Código cambiado de propósito | Usar el código de confirmación para cambiar la contraseña | 400 (cada código sirve solo para lo suyo) | Auto | Pasó |
+| CP-53 | Cuentas anteriores a la verificación | Ingresar con una cuenta creada antes de este cambio | Entra normalmente (cuenta como confirmada) | Auto | Pasó |
+| CP-54 | Email real en la demo | Registrarse en la demo con un Gmail real | Llega el email con el código | Manual | Pendiente |
 
 ## 2. Seguridad de acceso (API)
 
@@ -81,6 +98,6 @@ Estados: **Pasó** (se comporta como se espera), **Corregido** (se encontró un 
 
 ## Resumen
 
-- 45 casos: 34 tienen test automático (31 solo automáticos y 3 junto con prueba manual) y 14 se probaron a mano (11 solo manuales y 3 junto con test automático).
-- Resultado: 38 pasaron (uno de ellos es un comportamiento esperado), 4 se corrigieron, 1 es una observación sin corregir, 1 es una limitación de Expo Go y 1 está pendiente de probar.
+- 57 casos: 45 tienen test automático (38 solo automáticos y 7 junto con prueba manual) y 19 se probaron a mano (12 solo manuales y 7 junto con test automático).
+- Resultado: 49 pasaron (uno de ellos es un comportamiento esperado), 4 se corrigieron, 1 es una observación sin corregir, 1 es una limitación de Expo Go y 2 están pendientes de probar.
 - Errores encontrados y corregidos: fechas de hace años aceptadas (CP-23), fecha por defecto un mes adelante (CP-31), avisos duplicados (CP-37) y avisos perdidos cuando fallaba la carga (CP-38).

@@ -2,6 +2,7 @@ import express, { type RequestHandler } from 'express';
 import mongoose from 'mongoose';
 import { createApp } from './src/app';
 import { loadConfig } from './src/config';
+import { createMailer } from './src/mailer';
 import { ensureIndexes, MongoReminderRepo, MongoUserRepo } from './src/repositories/mongo';
 
 /**
@@ -23,7 +24,12 @@ function connect(): Promise<App> {
     // Pocas conexiones por instancia: cada instancia de la función abre las suyas.
     await mongoose.connect(config.mongoUri, { maxPoolSize: 5, serverSelectionTimeoutMS: 8000 });
     await ensureIndexes();
-    return createApp({ users: new MongoUserRepo(), reminders: new MongoReminderRepo(), config });
+    return createApp({
+    users: new MongoUserRepo(),
+    reminders: new MongoReminderRepo(),
+    config,
+    mailer: createMailer(config),
+  });
   })().catch((err: unknown) => {
     ready = null; // si falló, la próxima petición vuelve a intentar
     throw err;

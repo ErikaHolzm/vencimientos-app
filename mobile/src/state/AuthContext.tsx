@@ -11,7 +11,10 @@ interface AuthValue {
   /** Datos de la cuenta. Puede ser null un momento al abrir la app (se piden al servidor). */
   user: AccountUser | null;
   login: (email: string, password: string) => Promise<void>;
+  /** Crea la cuenta; no abre sesión hasta confirmar el email con verifyEmail. */
   register: (name: string, email: string, password: string) => Promise<void>;
+  verifyEmail: (email: string, code: string) => Promise<void>;
+  resetPassword: (email: string, code: string, newPassword: string) => Promise<void>;
   logout: () => Promise<void>;
   changePassword: (currentPassword: string, newPassword: string) => Promise<void>;
   deleteAccount: (password: string) => Promise<void>;
@@ -66,7 +69,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const register = useCallback(
     async (name: string, email: string, password: string) => {
-      const res = await authApi.register(name, email, password);
+      await authApi.register(name, email, password);
+    },
+    [],
+  );
+
+  const verifyEmail = useCallback(
+    async (email: string, code: string) => {
+      const res = await authApi.verifyEmail(email, code);
+      await startSession(res.token, res.user);
+    },
+    [startSession],
+  );
+
+  const resetPassword = useCallback(
+    async (email: string, code: string, newPassword: string) => {
+      const res = await authApi.resetPassword(email, code, newPassword);
       await startSession(res.token, res.user);
     },
     [startSession],
@@ -108,8 +126,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const value = useMemo(
-    () => ({ status, token, user, login, register, logout, changePassword, deleteAccount }),
-    [status, token, user, login, register, logout, changePassword, deleteAccount],
+    () => ({ status, token, user, login, register, verifyEmail, resetPassword, logout, changePassword, deleteAccount }),
+    [status, token, user, login, register, verifyEmail, resetPassword, logout, changePassword, deleteAccount],
   );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

@@ -4,6 +4,7 @@ import rateLimit from 'express-rate-limit';
 import helmet from 'helmet';
 import type { AppConfig } from './config';
 import { HttpError } from './errors';
+import type { Mailer } from './mailer';
 import { errorHandler } from './middleware/error';
 import type { ReminderRepo, UserRepo } from './repositories/types';
 import { authRouter } from './routes/auth';
@@ -13,10 +14,11 @@ export interface AppDeps {
   users: UserRepo;
   reminders: ReminderRepo;
   config: AppConfig;
+  mailer: Mailer;
 }
 
 /** Arma la app Express. No abre puertos ni se conecta a la base: eso lo hace index.ts. */
-export function createApp({ users, reminders, config }: AppDeps): Express {
+export function createApp({ users, reminders, config, mailer }: AppDeps): Express {
   const app = express();
 
   app.disable('x-powered-by');
@@ -50,7 +52,7 @@ export function createApp({ users, reminders, config }: AppDeps): Express {
     res.json({ status: 'ok' });
   });
 
-  app.use('/api/auth', authLimiter, authRouter(users, reminders, config));
+  app.use('/api/auth', authLimiter, authRouter(users, reminders, config, mailer));
   app.use('/api/reminders', remindersRouter(reminders, users, config.jwtSecret));
 
   app.use(() => {

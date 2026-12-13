@@ -1,4 +1,4 @@
-import type { Reminder, ReminderInput, User } from '../types';
+import type { CodePurpose, EmailCode, Reminder, ReminderInput, User } from '../types';
 
 export interface NewUser {
   email: string;
@@ -14,8 +14,16 @@ export interface NewUser {
 export interface UserRepo {
   findByEmail(email: string): Promise<User | null>;
   findById(id: string): Promise<User | null>;
-  /** Lanza DuplicateEmailError si el email ya existe. */
+  /** Crea la cuenta sin confirmar. Lanza DuplicateEmailError si el email ya existe. */
   create(data: NewUser): Promise<User>;
+  /** Cambia nombre y contraseña de una cuenta que todavía no confirmó su email (se registró de nuevo). */
+  updateUnverified(id: string, data: { name: string; passwordHash: string }): Promise<void>;
+  /** Guarda (o borra, con null) el código pendiente de ese tipo. */
+  saveCode(id: string, purpose: CodePurpose, code: EmailCode | null): Promise<void>;
+  /** Suma un intento fallido al código pendiente. */
+  countFailedCode(id: string, purpose: CodePurpose): Promise<void>;
+  /** Marca el email como confirmado y borra el código de verificación. Devuelve el usuario actualizado. */
+  markEmailVerified(id: string): Promise<User | null>;
   /** Invalida todos los tokens emitidos hasta ahora (cierre de sesión). */
   revokeTokens(id: string): Promise<void>;
   /** Cambia el hash y además invalida los tokens anteriores. Devuelve el usuario actualizado (o null). */
