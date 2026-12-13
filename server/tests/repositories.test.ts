@@ -54,12 +54,13 @@ const implementations: Array<[string, () => Repos]> = [
 describe.each(implementations)('repositorio de usuarios (%s)', (_name, build) => {
   it('crea un usuario y lo encuentra por email', async () => {
     const { users } = build();
-    const created = await users.create({ email: 'ana@example.com', passwordHash: 'hash' });
+    const created = await users.create({ name: 'Ana', email: 'ana@example.com', passwordHash: 'hash' });
 
     expect(created.id).toEqual(expect.any(String));
     const found = await users.findByEmail('ana@example.com');
     expect(found?.id).toBe(created.id);
     expect(found?.passwordHash).toBe('hash');
+    expect(found?.name).toBe('Ana');
   });
 
   it('devuelve null si el email no existe', async () => {
@@ -69,9 +70,9 @@ describe.each(implementations)('repositorio de usuarios (%s)', (_name, build) =>
 
   it('rechaza un email repetido con DuplicateEmailError', async () => {
     const { users } = build();
-    await users.create({ email: 'ana@example.com', passwordHash: 'hash' });
+    await users.create({ name: 'Ana', email: 'ana@example.com', passwordHash: 'hash' });
 
-    await expect(users.create({ email: 'ana@example.com', passwordHash: 'otro' })).rejects.toBeInstanceOf(
+    await expect(users.create({ name: 'Ana', email: 'ana@example.com', passwordHash: 'otro' })).rejects.toBeInstanceOf(
       DuplicateEmailError,
     );
   });
@@ -80,7 +81,7 @@ describe.each(implementations)('repositorio de usuarios (%s)', (_name, build) =>
 describe.each(implementations)('repositorio de usuarios: sesión y cuenta (%s)', (_name, build) => {
   it('arranca en versión 0 y findById devuelve al usuario (null si no existe o el id es inválido)', async () => {
     const { users } = build();
-    const created = await users.create({ email: 'ana@example.com', passwordHash: 'hash' });
+    const created = await users.create({ name: 'Ana', email: 'ana@example.com', passwordHash: 'hash' });
 
     expect(created.tokenVersion).toBe(0);
     expect((await users.findById(created.id))?.email).toBe('ana@example.com');
@@ -91,7 +92,7 @@ describe.each(implementations)('repositorio de usuarios: sesión y cuenta (%s)',
 
   it('revokeTokens sube la versión', async () => {
     const { users } = build();
-    const created = await users.create({ email: 'ana@example.com', passwordHash: 'hash' });
+    const created = await users.create({ name: 'Ana', email: 'ana@example.com', passwordHash: 'hash' });
 
     await users.revokeTokens(created.id);
     expect((await users.findById(created.id))?.tokenVersion).toBe(1);
@@ -101,7 +102,7 @@ describe.each(implementations)('repositorio de usuarios: sesión y cuenta (%s)',
 
   it('changePassword guarda el hash nuevo y sube la versión', async () => {
     const { users } = build();
-    const created = await users.create({ email: 'ana@example.com', passwordHash: 'viejo' });
+    const created = await users.create({ name: 'Ana', email: 'ana@example.com', passwordHash: 'viejo' });
 
     const updated = await users.changePassword(created.id, 'nuevo');
     expect(updated?.passwordHash).toBe('nuevo');
@@ -112,7 +113,7 @@ describe.each(implementations)('repositorio de usuarios: sesión y cuenta (%s)',
 
   it('remove borra al usuario (y devuelve false si ya no estaba)', async () => {
     const { users } = build();
-    const created = await users.create({ email: 'ana@example.com', passwordHash: 'hash' });
+    const created = await users.create({ name: 'Ana', email: 'ana@example.com', passwordHash: 'hash' });
 
     expect(await users.remove(created.id)).toBe(true);
     expect(await users.findById(created.id)).toBeNull();

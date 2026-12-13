@@ -21,7 +21,9 @@ export function authRouter(users: UserRepo, reminders: ReminderRepo, config: App
       expiresIn: config.jwtTtlSeconds,
     });
 
-  const session = (user: User) => ({ token: signToken(user), user: { id: user.id, email: user.email } });
+  /** Datos públicos del usuario: nunca el hash ni la versión de token. */
+  const publicUser = (user: User) => ({ id: user.id, email: user.email, name: user.name });
+  const session = (user: User) => ({ token: signToken(user), user: publicUser(user) });
 
   // Hash falso para que "usuario que no existe" tarde lo mismo que "contraseña incorrecta".
   // Sin esto, midiendo el tiempo de respuesta se podría saber qué emails están registrados.
@@ -38,10 +40,10 @@ export function authRouter(users: UserRepo, reminders: ReminderRepo, config: App
   router.post(
     '/register',
     asyncHandler(async (req, res) => {
-      const { email, password } = parse(registerSchema, req.body);
+      const { name, email, password } = parse(registerSchema, req.body);
       const passwordHash = await bcrypt.hash(password, config.bcryptCost);
       try {
-        const user = await users.create({ email, passwordHash });
+        const user = await users.create({ email, name, passwordHash });
         res.status(201).json(session(user));
       } catch (err) {
         if (err instanceof DuplicateEmailError) throw new HttpError(409, 'Ese email ya está registrado');
@@ -61,6 +63,17 @@ export function authRouter(users: UserRepo, reminders: ReminderRepo, config: App
         throw new HttpError(401, 'Credenciales inválidas');
       }
       res.json(session(user));
+    }),
+  );
+
+  // Datos de la cuenta con sesión iniciada (la app los usa para saludar y en "Mi cuenta").
+  router.get(
+    '/me',
+    auth,
+    asyncHandler(async (req, res) => {
+      const user = req.userId ? await users.findById(req.userId) : null;
+      if (!user) throw new HttpError(401, 'Autenticación requerida');
+      res.json({ user: publicUser(user) });
     }),
   );
 

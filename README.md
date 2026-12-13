@@ -27,8 +27,9 @@ Proyecto full stack hecho con TypeScript de punta a punta:
 
 ## Qué hace
 
-- Registro e inicio de sesión (cada persona ve solo sus recordatorios).
+- Registro con nombre, email y contraseña (repetida para confirmar, con botón para mostrarla) e inicio de sesión. Cada persona ve solo sus recordatorios y la app la saluda por su nombre.
 - Crear, editar y borrar recordatorios con categoría, fecha y avisos (30, 15, 7, 1 días antes o el mismo día).
+- Contraseña segura al registrarse: la app va tildando los requisitos (largo, mayúscula, minúscula, número y símbolo).
 - Mi cuenta: cambiar la contraseña y eliminar la cuenta (con todos sus datos).
 - Renovar un vencimiento: la app propone una nueva fecha (un año más) que se puede ajustar, y los avisos se reprograman solos.
 - Pantalla principal con el próximo vencimiento, un resumen y filtros (urgentes, próximos, más adelante).
@@ -134,6 +135,7 @@ Notas de seguridad de la demo pública:
 - En Atlas hay que permitir el acceso desde cualquier IP (`0.0.0.0/0`), porque Vercel usa direcciones dinámicas. Por eso el usuario de base de datos tiene permisos solo de lectura y escritura sobre `vencimientos` (no administrador), una contraseña larga y aleatoria, y un `JWT_SECRET` propio de producción.
 - El límite de intentos guarda sus contadores en memoria de cada instancia. En una función serverless, con varias instancias, es una barrera parcial: para producción real haría falta un almacén compartido (Redis o Mongo) o el firewall de la plataforma.
 - El registro está abierto: cualquiera puede crear una cuenta en la demo.
+- Atlas pausa los clusters gratuitos que pasan tiempo sin conexiones. Para evitarlo, `server/vercel.json` programa una llamada diaria a `/health` (un cron de Vercel), que abre la conexión a la base.
 
 ## API
 
@@ -141,8 +143,9 @@ Todas las rutas de `/api/reminders` requieren el header `Authorization: Bearer <
 
 | Método | Ruta | Descripción |
 | --- | --- | --- |
-| POST | `/api/auth/register` | Crea la cuenta. Devuelve `{ token, user }` |
+| POST | `/api/auth/register` | Crea la cuenta con `{ name, email, password }`. Devuelve `{ token, user }` |
 | POST | `/api/auth/login` | Inicia sesión. Devuelve `{ token, user }` |
+| GET | `/api/auth/me` | Datos de la cuenta: `{ user: { id, email, name } }` (requiere token) |
 | POST | `/api/auth/logout` | Cierra sesión: el token deja de servir (requiere token) |
 | POST | `/api/auth/change-password` | Cambia la contraseña con `{ currentPassword, newPassword }`; cierra las demás sesiones y devuelve un token nuevo |
 | DELETE | `/api/auth/account` | Elimina la cuenta y sus recordatorios; pide `{ password }` |
@@ -167,7 +170,7 @@ Los errores tienen siempre la forma `{ "error": { "message": "...", "details": [
 
 ## Decisiones de seguridad
 
-- **Contraseñas** guardadas con hash bcrypt (nunca en texto). Largo mínimo de 10 y máximo de 72 caracteres (el límite de bcrypt, para no truncar en silencio).
+- **Contraseñas** guardadas con hash bcrypt (nunca en texto). Al crearlas o cambiarlas se exige un largo de 10 a 72 caracteres (72 es el límite de bcrypt, para no truncar en silencio) y que tengan mayúscula, minúscula, número y símbolo. La app muestra los requisitos tildándose mientras se escribe, y el servidor los vuelve a validar. Al ingresar no se aplican, así las cuentas anteriores siguen funcionando.
 - **JWT** firmado con HS256, con el algoritmo fijado al verificar (se rechazan tokens `alg: none` o firmados con otro secreto) y con vencimiento.
 - **Sin enumeración de usuarios**: login responde igual si el email no existe o si la contraseña está mal, y tarda lo mismo en ambos casos.
 - **Sesiones revocables**: cada usuario tiene una versión de token que viaja dentro del JWT. Cerrar sesión o cambiar la contraseña la incrementa, así que los tokens anteriores dejan de funcionar aunque no hayan vencido (el servidor lo comprueba en cada pedido autenticado). Un token robado deja de servir al cambiar la contraseña.
@@ -206,6 +209,7 @@ Además de los tests automáticos, se probaron a mano casos límite desde la app
 | Tocar una notificación con Expo Go cerrado | Se abre la lista de proyectos de Expo Go y no la app; al abrir el proyecto aparece el detalle del recordatorio | Límite conocido de Expo Go; en una app instalada debería abrir directo (sin probar) |
 | Elegir un aviso cuya hora ya pasó (vencimiento el 1 de diciembre con aviso «30 días antes», probado el 1 de noviembre después de las 9:00) | El aviso no se programaba, pero el formulario prometía una notificación en cada momento elegido | Corregido: el formulario muestra «Este aviso ya pasó y no se va a enviar». Cubierto por tests de borde (antes y después de las 9:00) |
 | Abrir el formulario de un recordatorio nuevo | La fecha por defecto (hoy + 30 días) hizo crear por error un recordatorio con vencimiento un mes después al probar avisos del mismo día | Corregido: el formulario arranca con la fecha de hoy |
+| La demo no dejaba registrarse («Error interno del servidor») | Atlas había pausado el cluster gratuito por inactividad: la API no podía conectarse a la base y respondía 500 en todo | Corregido: se reactivó el cluster y una tarea diaria de Vercel (`server/vercel.json`) llama a la API para que la base no vuelva a quedar inactiva |
 | Probar la web local contra la API de producción | El navegador bloqueó el login (CORS): la API de Vercel solo acepta la web de la demo | Comportamiento esperado, no un error. Para probar en local se usa la API local (ver «Demo en línea») |
 | Abrir la app sin conexión teniendo avisos ya programados *(revisión de código)* | Se sincronizaba con la lista vacía y se cancelaban todos los avisos del teléfono | Corregido: los avisos solo se reprograman después de cargar la lista bien al menos una vez |
 | Crear y editar recordatorios muy seguidos *(revisión de código)* | Dos sincronizaciones podían mezclarse y dejar avisos duplicados | Corregido: las sincronizaciones van en cola, de a una. Falta un test automático de la cola |

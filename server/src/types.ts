@@ -4,6 +4,8 @@ export type Category = (typeof CATEGORIES)[number];
 export interface User {
   id: string;
   email: string;
+  /** Nombre para mostrar. Las cuentas creadas antes de pedirlo lo tienen vacío. */
+  name: string;
   passwordHash: string;
   /** Sube cada vez que se cierra sesión o se cambia la contraseña: invalida los tokens anteriores. */
   tokenVersion: number;

@@ -8,6 +8,7 @@ import { Chip } from '../components/Chip';
 import { HeroCard } from '../components/HeroCard';
 import { ReminderCard } from '../components/ReminderCard';
 import { daysUntil, formatToday } from '../lib/dates';
+import { firstName } from '../lib/signupRules';
 import { FILTERS, matchesFilter, type Filter } from '../lib/status';
 import type { RootStackParamList } from '../navigation';
 import { useAuth } from '../state/AuthContext';
@@ -18,7 +19,8 @@ type Props = NativeStackScreenProps<RootStackParamList, 'Home'>;
 
 export function HomeScreen({ navigation }: Props) {
   const insets = useSafeAreaInsets();
-  const { logout } = useAuth();
+  const { user, logout } = useAuth();
+  const greetingName = firstName(user?.name);
   const { reminders, loading, error, notificationsBlocked, refresh } = useReminders();
   const [filter, setFilter] = useState<Filter>('all');
 
@@ -40,9 +42,11 @@ export function HomeScreen({ navigation }: Props) {
         refreshControl={<RefreshControl refreshing={loading} onRefresh={() => void refresh()} />}
       >
         <View style={styles.header}>
-          <View>
+          <View style={styles.headerText}>
             <Text style={styles.today}>{formatToday()}</Text>
-            <Text style={styles.title}>Vencimientos</Text>
+            <Text style={styles.title} numberOfLines={1}>
+              {greetingName ? `Hola, ${greetingName}` : 'Vencimientos'}
+            </Text>
           </View>
           <View style={styles.actions}>
             <Pressable
@@ -141,7 +145,8 @@ const BANNER_INK = '#9A3412';
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.ground },
   content: { paddingHorizontal: 20, gap: 22 },
-  header: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between' },
+  header: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 },
+  headerText: { flex: 1 },
   today: { fontFamily: fonts.semibold, fontSize: 13, color: colors.muted },
   title: { fontFamily: fonts.extrabold, fontSize: 30, letterSpacing: -0.6, color: colors.ink, marginTop: 4 },
   actions: { flexDirection: 'row', gap: 10 },

@@ -23,11 +23,11 @@ export function buildApp(overrides: Partial<AppConfig> = {}) {
 
 export type TestApp = ReturnType<typeof buildApp>;
 
-export const PASSWORD = 'una-contrasena-larga-123';
+export const PASSWORD = 'Una-contrasena-larga-123';
 
 /** Registra un usuario y devuelve su token. */
 export async function registerUser(app: TestApp, email: string): Promise<string> {
-  const res = await request(app).post('/api/auth/register').send({ email, password: PASSWORD });
+  const res = await request(app).post('/api/auth/register').send({ name: 'Ana', email, password: PASSWORD });
   expect(res.status).toBe(201);
   return res.body.token as string;
 }

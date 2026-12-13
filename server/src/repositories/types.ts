@@ -1,5 +1,11 @@
 import type { Reminder, ReminderInput, User } from '../types';
 
+export interface NewUser {
+  email: string;
+  name: string;
+  passwordHash: string;
+}
+
 /**
  * Los repositorios son la única capa que conoce la base de datos.
  * Las rutas dependen de estas interfaces, no de MongoDB: por eso en los tests
@@ -9,7 +15,7 @@ export interface UserRepo {
   findByEmail(email: string): Promise<User | null>;
   findById(id: string): Promise<User | null>;
   /** Lanza DuplicateEmailError si el email ya existe. */
-  create(data: { email: string; passwordHash: string }): Promise<User>;
+  create(data: NewUser): Promise<User>;
   /** Invalida todos los tokens emitidos hasta ahora (cierre de sesión). */
   revokeTokens(id: string): Promise<void>;
   /** Cambia el hash y además invalida los tokens anteriores. Devuelve el usuario actualizado (o null). */

@@ -9,9 +9,31 @@ const email = z.string().trim().toLowerCase().email('Email inválido').max(254);
  * Así nadie puede "colar" campos extra (mass assignment).
  */
 // bcrypt solo usa los primeros 72 bytes: limitamos para no truncar en silencio.
-const newPassword = z.string().min(10, 'La contraseña debe tener al menos 10 caracteres').max(72, 'Máximo 72 caracteres');
+// Las reglas de composición se piden solo al crear o cambiar la contraseña (no al ingresar),
+// así las cuentas anteriores siguen pudiendo entrar. La app móvil repite estas mismas reglas
+// (mobile/src/lib/passwordRules.ts) para mostrarlas mientras la persona escribe.
+const newPassword = z
+  .string()
+  .min(10, 'La contraseña debe tener al menos 10 caracteres')
+  .max(72, 'Máximo 72 caracteres')
+  .regex(/\p{Ll}/u, 'La contraseña debe incluir una letra minúscula')
+  .regex(/\p{Lu}/u, 'La contraseña debe incluir una letra mayúscula')
+  .regex(/[0-9]/, 'La contraseña debe incluir un número')
+  .regex(/[^\p{L}\p{N}\s]/u, 'La contraseña debe incluir un símbolo (por ejemplo ! ? - _ . @ #)');
 
-export const registerSchema = z.object({ email, password: newPassword }).strict();
+// Nombre para mostrar: letras (con tildes), espacios, apóstrofo, punto y guion. Se compactan los espacios.
+const name = z
+  .string({ required_error: 'Ingresá tu nombre', invalid_type_error: 'Ingresá tu nombre' })
+  .transform((s) => s.trim().replace(/\s+/g, ' '))
+  .pipe(
+    z
+      .string()
+      .min(2, 'Ingresá tu nombre (al menos 2 letras)')
+      .max(60, 'El nombre puede tener hasta 60 caracteres')
+      .regex(/^[\p{L}\p{M}][\p{L}\p{M}'’ .-]*$/u, 'El nombre solo puede tener letras, espacios, apóstrofos y guiones'),
+  );
+
+export const registerSchema = z.object({ name, email, password: newPassword }).strict();
 
 export const changePasswordSchema = z
   .object({

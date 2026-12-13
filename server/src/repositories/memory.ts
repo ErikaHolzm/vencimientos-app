@@ -1,7 +1,7 @@
 import { randomUUID } from 'crypto';
 import { DuplicateEmailError } from '../errors';
 import type { Reminder, ReminderInput, User } from '../types';
-import type { ReminderRepo, UserRepo } from './types';
+import type { NewUser, ReminderRepo, UserRepo } from './types';
 
 /** Implementación en memoria: se usa en los tests (rápida y sin base de datos). */
 export class InMemoryUserRepo implements UserRepo {
@@ -14,11 +14,12 @@ export class InMemoryUserRepo implements UserRepo {
     return null;
   }
 
-  async create(data: { email: string; passwordHash: string }): Promise<User> {
+  async create(data: NewUser): Promise<User> {
     if (await this.findByEmail(data.email)) throw new DuplicateEmailError();
     const user: User = {
       id: randomUUID(),
       email: data.email,
+      name: data.name,
       passwordHash: data.passwordHash,
       tokenVersion: 0,
       createdAt: new Date(),

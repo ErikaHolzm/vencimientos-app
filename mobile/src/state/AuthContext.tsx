@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { authApi } from '../api';
+import { authApi, type AccountUser } from '../api';
 import { clearNotifications } from '../lib/notifications';
 import { tokenStorage } from '../lib/storage';
 
@@ -8,8 +8,10 @@ type AuthStatus = 'loading' | 'signedOut' | 'signedIn';
 interface AuthValue {
   status: AuthStatus;
   token: string | null;
+  /** Datos de la cuenta. Puede ser null un momento al abrir la app (se piden al servidor). */
+  user: AccountUser | null;
   login: (email: string, password: string) => Promise<void>;
-  register: (email: string, password: string) => Promise<void>;
+  register: (name: string, email: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
   changePassword: (currentPassword: string, newPassword: string) => Promise<void>;
   deleteAccount: (password: string) => Promise<void>;
@@ -21,6 +23,7 @@ const AuthContext = createContext<AuthValue | null>(null);
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<AuthStatus>('loading');
   const [token, setToken] = useState<string | null>(null);
+  const [user, setUser] = useState<AccountUser | null>(null);
 
   useEffect(() => {
     tokenStorage
@@ -32,8 +35,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .catch(() => setStatus('signedOut'));
   }, []);
 
-  const startSession = useCallback(async (newToken: string) => {
+  // Con una sesión guardada solo tenemos el token: los datos de la cuenta se piden aparte.
+  // Si falla (sin conexión, token vencido) no pasa nada: la app funciona sin el nombre.
+  useEffect(() => {
+    if (!token || user) return;
+    let cancelled = false;
+    authApi
+      .me(token)
+      .then((me) => !cancelled && setUser(me))
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [token, user]);
+
+  const startSession = useCallback(async (newToken: string, account: AccountUser) => {
     await tokenStorage.set(newToken);
+    setUser(account);
     setToken(newToken);
     setStatus('signedIn');
   }, []);
@@ -41,15 +59,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const login = useCallback(
     async (email: string, password: string) => {
       const res = await authApi.login(email, password);
-      await startSession(res.token);
+      await startSession(res.token, res.user);
     },
     [startSession],
   );
 
   const register = useCallback(
-    async (email: string, password: string) => {
-      const res = await authApi.register(email, password);
-      await startSession(res.token);
+    async (name: string, email: string, password: string) => {
+      const res = await authApi.register(name, email, password);
+      await startSession(res.token, res.user);
     },
     [startSession],
   );
@@ -59,6 +77,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await tokenStorage.clear().catch(() => undefined);
     await clearNotifications().catch(() => undefined);
     setToken(null);
+    setUser(null);
     setStatus('signedOut');
   }, []);
 
@@ -74,7 +93,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     async (currentPassword: string, newPassword: string) => {
       if (!token) throw new Error('Sesión no iniciada');
       const res = await authApi.changePassword(token, currentPassword, newPassword);
-      await startSession(res.token); // el token anterior ya no sirve: se guarda el nuevo
+      await startSession(res.token, res.user); // el token anterior ya no sirve: se guarda el nuevo
     },
     [token, startSession],
   );
@@ -89,8 +108,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const value = useMemo(
-    () => ({ status, token, login, register, logout, changePassword, deleteAccount }),
-    [status, token, login, register, logout, changePassword, deleteAccount],
+    () => ({ status, token, user, login, register, logout, changePassword, deleteAccount }),
+    [status, token, user, login, register, logout, changePassword, deleteAccount],
   );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

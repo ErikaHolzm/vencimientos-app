@@ -1,16 +1,25 @@
 import type { Reminder, ReminderInput } from '../types';
 import { request } from './client';
 
+export interface AccountUser {
+  id: string;
+  email: string;
+  /** Vacío en cuentas creadas antes de pedir el nombre. */
+  name: string;
+}
+
 interface AuthResponse {
   token: string;
-  user: { id: string; email: string };
+  user: AccountUser;
 }
 
 export const authApi = {
   login: (email: string, password: string) =>
     request<AuthResponse>('/api/auth/login', { method: 'POST', body: { email, password } }),
-  register: (email: string, password: string) =>
-    request<AuthResponse>('/api/auth/register', { method: 'POST', body: { email, password } }),
+  register: (name: string, email: string, password: string) =>
+    request<AuthResponse>('/api/auth/register', { method: 'POST', body: { name, email, password } }),
+  /** Datos de la cuenta con sesión iniciada. */
+  me: async (token: string) => (await request<{ user: AccountUser }>('/api/auth/me', { token })).user,
   /** Invalida el token en el servidor. */
   logout: (token: string) => request<void>('/api/auth/logout', { method: 'POST', token }),
   /** Cambia la contraseña; el servidor cierra las otras sesiones y devuelve un token nuevo. */

@@ -1,12 +1,13 @@
 import mongoose, { Schema, Types } from 'mongoose';
 import { DuplicateEmailError } from '../errors';
 import { CATEGORIES, type Category, type Reminder, type ReminderInput, type User } from '../types';
-import type { ReminderRepo, UserRepo } from './types';
+import type { NewUser, ReminderRepo, UserRepo } from './types';
 
 // Forma de los documentos tal como los devuelve .lean() (objetos planos).
 interface UserLean {
   _id: Types.ObjectId;
   email: string;
+  name?: string; // las cuentas creadas antes de pedir el nombre no lo tienen
   passwordHash: string;
   tokenVersion?: number; // las cuentas creadas antes de esta mejora no lo tienen
   createdAt: Date;
@@ -26,6 +27,7 @@ interface ReminderLean {
 const userSchema = new Schema(
   {
     email: { type: String, required: true, unique: true, lowercase: true, trim: true },
+    name: { type: String, trim: true, maxlength: 60, default: '' },
     passwordHash: { type: String, required: true },
     tokenVersion: { type: Number, default: 0 },
   },
@@ -61,6 +63,7 @@ function toUser(d: UserLean): User {
   return {
     id: d._id.toString(),
     email: d.email,
+    name: d.name ?? '',
     passwordHash: d.passwordHash,
     tokenVersion: d.tokenVersion ?? 0,
     createdAt: d.createdAt,
@@ -113,9 +116,9 @@ export class MongoUserRepo implements UserRepo {
     return doc ? toUser(doc) : null;
   }
 
-  async create(data: { email: string; passwordHash: string }): Promise<User> {
+  async create(data: NewUser): Promise<User> {
     try {
-      const doc = await UserModel.create({ email: data.email, passwordHash: data.passwordHash });
+      const doc = await UserModel.create({ email: data.email, name: data.name, passwordHash: data.passwordHash });
       return toUser(doc.toObject() as unknown as UserLean);
     } catch (err) {
       if (isDuplicateKeyError(err)) throw new DuplicateEmailError();

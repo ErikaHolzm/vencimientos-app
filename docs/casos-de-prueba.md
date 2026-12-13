@@ -11,6 +11,9 @@ Estados: **Pasó** (se comporta como se espera), **Corregido** (se encontró un 
 | CP-01 | Registro correcto | Registrarse con email y contraseña válidos | Se crea la cuenta y devuelve un token, sin exponer la contraseña ni su hash | Auto | Pasó |
 | CP-02 | Email repetido | Registrarse dos veces con el mismo email | 409 | Auto | Pasó |
 | CP-03 | Contraseña corta | Registrarse con menos de 10 caracteres | 400 con mensaje claro | Auto | Pasó |
+| CP-03b | Contraseña débil | Registrarse o cambiarla sin mayúscula, minúscula, número o símbolo | 400 y el mensaje dice qué falta; con todo, se acepta | Auto | Pasó |
+| CP-03c | Nombre inválido | Registrarse sin nombre, con una sola letra, con números o símbolos, o con más de 60 caracteres | 400; con espacios de más se guarda compactado | Auto | Pasó |
+| CP-03d | Formulario de registro (web) | Escribir un nombre de una letra, un email incompleto y dos contraseñas distintas; después corregirlos | Cada campo muestra qué falta y «Crear cuenta» queda desactivado hasta que todo está bien; al registrarse, la pantalla principal saluda por el nombre | Manual | Pasó |
 | CP-04 | Email inválido | Registrarse con `abc` como email | 400 | Auto | Pasó |
 | CP-05 | Campos no esperados | Enviar un campo extra en el registro | 400 (el esquema es estricto) | Auto | Pasó |
 | CP-06 | JSON roto | Enviar un cuerpo que no es JSON válido | 400, sin error interno | Auto | Pasó |
@@ -78,6 +81,6 @@ Estados: **Pasó** (se comporta como se espera), **Corregido** (se encontró un 
 
 ## Resumen
 
-- 42 casos: 32 tienen test automático (29 solo automáticos y 3 junto con prueba manual) y 13 se probaron a mano (10 solo manuales y 3 junto con test automático).
-- Resultado: 35 pasaron (uno de ellos es un comportamiento esperado), 4 se corrigieron, 1 es una observación sin corregir, 1 es una limitación de Expo Go y 1 está pendiente de probar.
+- 45 casos: 34 tienen test automático (31 solo automáticos y 3 junto con prueba manual) y 14 se probaron a mano (11 solo manuales y 3 junto con test automático).
+- Resultado: 38 pasaron (uno de ellos es un comportamiento esperado), 4 se corrigieron, 1 es una observación sin corregir, 1 es una limitación de Expo Go y 1 está pendiente de probar.
 - Errores encontrados y corregidos: fechas de hace años aceptadas (CP-23), fecha por defecto un mes adelante (CP-31), avisos duplicados (CP-37) y avisos perdidos cuando fallaba la carga (CP-38).

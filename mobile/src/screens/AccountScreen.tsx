@@ -5,19 +5,19 @@ import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button } from '../components/Button';
 import { Field } from '../components/Field';
+import { PasswordChecklist } from '../components/PasswordChecklist';
 import { confirmDestructive, showMessage } from '../lib/dialogs';
+import { isStrongPassword } from '../lib/passwordRules';
 import type { RootStackParamList } from '../navigation';
 import { useAuth } from '../state/AuthContext';
 import { colors, fonts, radius } from '../theme';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Account'>;
 
-const MIN_PASSWORD = 10;
-
 /** Cambiar la contraseña y borrar la cuenta. Ambas acciones piden la contraseña actual. */
 export function AccountScreen({ navigation }: Props) {
   const insets = useSafeAreaInsets();
-  const { changePassword, deleteAccount } = useAuth();
+  const { user, changePassword, deleteAccount } = useAuth();
 
   const [current, setCurrent] = useState('');
   const [next, setNext] = useState('');
@@ -26,7 +26,7 @@ export function AccountScreen({ navigation }: Props) {
   const [deletePassword, setDeletePassword] = useState('');
   const [deleting, setDeleting] = useState(false);
 
-  const canChange = current.length > 0 && next.length >= MIN_PASSWORD && next !== current;
+  const canChange = current.length > 0 && isStrongPassword(next) && next !== current;
 
   const submitChange = async () => {
     if (!canChange) return;
@@ -80,13 +80,25 @@ export function AccountScreen({ navigation }: Props) {
         contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 32 }]}
         keyboardShouldPersistTaps="handled"
       >
+        {user ? (
+          <View style={styles.profile}>
+            <View style={styles.avatar}>
+              <Text style={styles.avatarText}>{(user.name || user.email).charAt(0).toUpperCase()}</Text>
+            </View>
+            <View style={styles.profileText}>
+              {user.name ? <Text style={styles.profileName}>{user.name}</Text> : null}
+              <Text style={styles.profileEmail}>{user.email}</Text>
+            </View>
+          </View>
+        ) : null}
+
         <View style={styles.card}>
           <Text style={styles.sectionTitle}>Cambiar contraseña</Text>
           <Field
             label="Contraseña actual"
             value={current}
             onChangeText={setCurrent}
-            secureTextEntry
+            password
             autoCapitalize="none"
             autoCorrect={false}
             textContentType="password"
@@ -96,13 +108,14 @@ export function AccountScreen({ navigation }: Props) {
             label="Contraseña nueva"
             value={next}
             onChangeText={setNext}
-            secureTextEntry
+            password
             autoCapitalize="none"
             autoCorrect={false}
             textContentType="newPassword"
             autoComplete="new-password"
-            placeholder={`Mínimo ${MIN_PASSWORD} caracteres`}
+            placeholder="Elegí una contraseña segura"
           />
+          <PasswordChecklist password={next} />
           <Button label="Cambiar contraseña" onPress={() => void submitChange()} disabled={!canChange} loading={changing} />
         </View>
 
@@ -115,7 +128,7 @@ export function AccountScreen({ navigation }: Props) {
             label="Contraseña"
             value={deletePassword}
             onChangeText={setDeletePassword}
-            secureTextEntry
+            password
             autoCapitalize="none"
             autoCorrect={false}
             autoComplete="current-password"
@@ -156,6 +169,19 @@ const styles = StyleSheet.create({
     padding: 20,
     gap: 16,
   },
+  profile: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  avatar: {
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+    backgroundColor: colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  avatarText: { fontFamily: fonts.extrabold, fontSize: 22, color: '#FFFFFF' },
+  profileText: { flex: 1, gap: 2 },
+  profileName: { fontFamily: fonts.extrabold, fontSize: 20, color: colors.ink },
+  profileEmail: { fontFamily: fonts.regular, fontSize: 15, color: colors.muted },
   sectionTitle: { fontFamily: fonts.extrabold, fontSize: 18, color: colors.ink },
   help: { fontFamily: fonts.regular, fontSize: 14, lineHeight: 21, color: colors.muted },
 });

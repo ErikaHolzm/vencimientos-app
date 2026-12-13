@@ -5,7 +5,7 @@ import { buildApp, PASSWORD, registerUser, testConfig, validReminder } from './h
 describe('POST /api/auth/register', () => {
   it('crea el usuario y devuelve un token (sin exponer el hash)', async () => {
     const app = buildApp();
-    const res = await request(app).post('/api/auth/register').send({ email: 'Ana@Example.com', password: PASSWORD });
+    const res = await request(app).post('/api/auth/register').send({ name: 'Ana', email: 'Ana@Example.com', password: PASSWORD });
 
     expect(res.status).toBe(201);
     expect(typeof res.body.token).toBe('string');
@@ -15,21 +15,39 @@ describe('POST /api/auth/register', () => {
 
   it('rechaza un email repetido con 409', async () => {
     const app = buildApp();
-    await request(app).post('/api/auth/register').send({ email: 'ana@example.com', password: PASSWORD });
-    const res = await request(app).post('/api/auth/register').send({ email: 'ANA@example.com', password: PASSWORD });
+    await request(app).post('/api/auth/register').send({ name: 'Ana', email: 'ana@example.com', password: PASSWORD });
+    const res = await request(app).post('/api/auth/register').send({ name: 'Ana', email: 'ANA@example.com', password: PASSWORD });
 
     expect(res.status).toBe(409);
   });
 
   it('rechaza contraseñas cortas', async () => {
-    const res = await request(buildApp()).post('/api/auth/register').send({ email: 'ana@example.com', password: 'corta' });
+    const res = await request(buildApp()).post('/api/auth/register').send({ name: 'Ana', email: 'ana@example.com', password: 'corta' });
 
     expect(res.status).toBe(400);
     expect(res.body.error.message).toBe('Datos inválidos');
   });
 
+  it.each([
+    ['sin mayúscula', 'una-contrasena-larga-123', 'mayúscula'],
+    ['sin minúscula', 'UNA-CONTRASENA-LARGA-123', 'minúscula'],
+    ['sin número', 'Una-contrasena-larga-abc', 'número'],
+    ['sin símbolo', 'UnaContrasenaLarga123', 'símbolo'],
+  ])('rechaza una contraseña %s y dice qué falta', async (_caso, password, falta) => {
+    const res = await request(buildApp()).post('/api/auth/register').send({ name: 'Ana', email: 'ana@example.com', password });
+
+    expect(res.status).toBe(400);
+    expect(JSON.stringify(res.body)).toContain(falta);
+  });
+
+  it('acepta una contraseña con mayúscula, minúscula, número y símbolo', async () => {
+    const res = await request(buildApp()).post('/api/auth/register').send({ name: 'Ana', email: 'ana@example.com', password: 'Abcdefgh1!' });
+
+    expect(res.status).toBe(201);
+  });
+
   it('rechaza un email inválido', async () => {
-    const res = await request(buildApp()).post('/api/auth/register').send({ email: 'no-es-un-email', password: PASSWORD });
+    const res = await request(buildApp()).post('/api/auth/register').send({ name: 'Ana', email: 'no-es-un-email', password: PASSWORD });
 
     expect(res.status).toBe(400);
   });
@@ -37,7 +55,29 @@ describe('POST /api/auth/register', () => {
   it('rechaza campos que no esperaba', async () => {
     const res = await request(buildApp())
       .post('/api/auth/register')
-      .send({ email: 'ana@example.com', password: PASSWORD, isAdmin: true });
+      .send({ name: 'Ana', email: 'ana@example.com', password: PASSWORD, isAdmin: true });
+
+    expect(res.status).toBe(400);
+  });
+
+  it('guarda el nombre sin espacios de más y lo devuelve', async () => {
+    const res = await request(buildApp())
+      .post('/api/auth/register')
+      .send({ name: '  María   José  O’Brien ', email: 'ana@example.com', password: PASSWORD });
+
+    expect(res.status).toBe(201);
+    expect(res.body.user.name).toBe('María José O’Brien');
+  });
+
+  it.each([
+    ['falta', undefined],
+    ['vacío', '   '],
+    ['de una letra', 'A'],
+    ['con números', 'Ana123'],
+    ['con símbolos', '<script>'],
+    ['demasiado largo', 'A'.repeat(61)],
+  ])('rechaza un nombre que %s', async (_caso, name) => {
+    const res = await request(buildApp()).post('/api/auth/register').send({ name, email: 'ana@example.com', password: PASSWORD });
 
     expect(res.status).toBe(400);
   });
@@ -55,7 +95,7 @@ describe('POST /api/auth/register', () => {
 describe('POST /api/auth/login', () => {
   it('devuelve un token con credenciales correctas', async () => {
     const app = buildApp();
-    await request(app).post('/api/auth/register').send({ email: 'ana@example.com', password: PASSWORD });
+    await request(app).post('/api/auth/register').send({ name: 'Ana', email: 'ana@example.com', password: PASSWORD });
     const res = await request(app).post('/api/auth/login').send({ email: 'ana@example.com', password: PASSWORD });
 
     expect(res.status).toBe(200);
@@ -64,7 +104,7 @@ describe('POST /api/auth/login', () => {
 
   it('da el mismo error para contraseña incorrecta y para usuario inexistente', async () => {
     const app = buildApp();
-    await request(app).post('/api/auth/register').send({ email: 'ana@example.com', password: PASSWORD });
+    await request(app).post('/api/auth/register').send({ name: 'Ana', email: 'ana@example.com', password: PASSWORD });
 
     const wrongPassword = await request(app).post('/api/auth/login').send({ email: 'ana@example.com', password: 'otra-contrasena-x' });
     const unknownUser = await request(app).post('/api/auth/login').send({ email: 'nadie@example.com', password: PASSWORD });
@@ -132,8 +172,24 @@ describe('POST /api/auth/logout', () => {
   });
 });
 
+describe('GET /api/auth/me', () => {
+  it('devuelve los datos de la cuenta, sin el hash', async () => {
+    const app = buildApp();
+    const token = await registerUser(app, 'ana@example.com');
+    const res = await request(app).get('/api/auth/me').set('Authorization', `Bearer ${token}`);
+
+    expect(res.status).toBe(200);
+    expect(res.body.user).toEqual({ id: expect.any(String), email: 'ana@example.com', name: 'Ana' });
+    expect(JSON.stringify(res.body)).not.toContain('passwordHash');
+  });
+
+  it('exige estar autenticado', async () => {
+    expect((await request(buildApp()).get('/api/auth/me')).status).toBe(401);
+  });
+});
+
 describe('POST /api/auth/change-password', () => {
-  const NEW_PASSWORD = 'otra-contrasena-nueva-456';
+  const NEW_PASSWORD = 'Otra-contrasena-nueva-456';
 
   it('cambia la contraseña, invalida el token viejo y devuelve uno nuevo que sirve', async () => {
     const app = buildApp();
@@ -178,6 +234,7 @@ describe('POST /api/auth/change-password', () => {
       request(app).post('/api/auth/change-password').set('Authorization', `Bearer ${token}`).send(body);
 
     expect((await change({ currentPassword: PASSWORD, newPassword: 'corta' })).status).toBe(400);
+    expect((await change({ currentPassword: PASSWORD, newPassword: 'otra-contrasena-nueva-456' })).status).toBe(400);
     expect((await change({ currentPassword: PASSWORD, newPassword: PASSWORD })).status).toBe(400);
     expect((await change({ currentPassword: PASSWORD, newPassword: NEW_PASSWORD, extra: 1 })).status).toBe(400);
   });
